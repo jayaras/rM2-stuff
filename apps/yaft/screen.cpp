@@ -1,6 +1,8 @@
 #include "screen.h"
 #include "conf.h"
 
+#include <algorithm>
+
 using namespace rmlib;
 
 namespace {
@@ -41,11 +43,11 @@ brightness2gray(uint16_t brightness) {
 }
 
 void
-initMouseBuf(std::array<char, 6>& buf, Point loc) {
+initMouseBuf(std::array<char, 6>& buf, const terminal_t& term, Point loc) {
   constexpr char esc_char = '\x1b';
 
-  loc.x /= CELL_WIDTH;
-  loc.y /= CELL_HEIGHT;
+  loc.x = std::clamp((loc.x - term.marginLeft) / CELL_WIDTH, 0, term.cols - 1);
+  loc.y = std::clamp((loc.y - term.marginTop) / CELL_HEIGHT, 0, term.lines - 1);
 
   char cx = 33 + loc.x;
   char cy = 33 + loc.y;
@@ -290,7 +292,7 @@ ScreenRenderObject::handleTouchEvent(const Ev& ev) {
                         : scaledLoc;
 
   std::array<char, 6> buf{};
-  initMouseBuf(buf, rotatedLoc);
+  initMouseBuf(buf, *widget->term, rotatedLoc);
 
   // Mouse down on first finger if mouse is not down.
   if (ev.isDown() && mouseSlot == -1 /*&& lastFingers == 0*/) {

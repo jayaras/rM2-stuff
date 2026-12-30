@@ -1,11 +1,16 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "TempFiles.h"
 #include "rMLibTestHelper.h"
 
 #include "YaftWidget.h"
 
+#include <array>
 #include <fstream>
+#include <memory>
+
+#include <unistd.h>
 
 using namespace rmlib;
 
@@ -212,6 +217,57 @@ TEST_CASE("Yaft", "[yaft][ui]") {
       REQUIRE(ctx.shouldStop());
     }
   }
+}
+
+TEST_CASE("Screen taps", "[yaft][ui]") {
+  auto ctx = TestContext::make();
+
+  int fds[2];
+  REQUIRE(pipe(fds) == 0);
+
+  auto term = std::make_unique<terminal_t>();
+  REQUIRE(term_init(term.get(), 1872, 1872));
+  term->fd = fds[1];
+  term->mode |= MODE_MOUSE;
+
+  const bool isLandscape = GENERATE(false, true);
+  ctx.pumpWidget(Screen(term.get(), isLandscape, 0));
+  auto screen = ctx.findByType<Screen>();
+
+  const auto width = isLandscape ? 1872 : 1404;
+  const auto height = isLandscape ? 1404 : 1872;
+
+  // The reported cell for a tap at pixel x, y as the reader sees the text.
+  const auto tapCell = [&](int x, int y) {
+    const auto fx = float(x) / float(width);
+    const auto fy = float(y) / float(height);
+    ctx.tap(screen, isLandscape ? Offset{ 1 - fy, fx } : Offset{ fx, fy });
+
+    // Unsigned, as columns past 94 are sent as bytes above 127.
+    std::array<unsigned char, 12> buf{};
+    REQUIRE(read(fds[0], buf.data(), buf.size()) == buf.size());
+    CHECK(buf[4] == buf[10]);
+    CHECK(buf[5] == buf[11]);
+    return std::pair{ buf[4] - 33, buf[5] - 33 };
+  };
+
+  const auto left = term->marginLeft;
+  const auto top = term->marginTop;
+  for (const int row : { 0, 1, 20 }) {
+    const auto y = top + row * CELL_HEIGHT;
+    const auto x = left + 36 * CELL_WIDTH;
+    CHECK(tapCell(x + 4, y + 4) == std::pair{ 36, row });
+    CHECK(tapCell(x + 12, y + CELL_HEIGHT - 4) == std::pair{ 36, row });
+  }
+
+  // Taps in the margin belong to the nearest cell.
+  CHECK(tapCell(2, 2) == std::pair{ 0, 0 });
+  CHECK(tapCell(width - 4, height - 4) ==
+        std::pair{ term->cols - 1, term->lines - 1 });
+
+  term_die(term.get());
+  close(fds[0]);
+  close(fds[1]);
 }
 
 TEST_CASE("inotify", "[yaft][ui]") {
