@@ -5,11 +5,13 @@
 #include "rMLibTestHelper.h"
 
 #include "YaftWidget.h"
+#include "parse.h"
 
 #include <array>
 #include <fstream>
 #include <memory>
 
+#include <fcntl.h>
 #include <unistd.h>
 
 using namespace rmlib;
@@ -268,6 +270,35 @@ TEST_CASE("Screen taps", "[yaft][ui]") {
   term_die(term.get());
   close(fds[0]);
   close(fds[1]);
+}
+
+TEST_CASE("Colored text is solid", "[yaft][ui]") {
+  auto ctx = TestContext::make();
+
+  auto term = std::make_unique<terminal_t>();
+  REQUIRE(term_init(term.get(), 1872, 1872));
+  const int fd = open("/dev/null", O_WRONLY);
+  REQUIRE(fd != -1);
+  term->fd = fd;
+
+  // The same letter as normal, green, dark gray and 256-color gray text.
+  const std::string_view text = "A\x1b[32mA\x1b[90mA\x1b[38;5;244mA";
+  parse(term.get(), reinterpret_cast<const uint8_t*>(text.data()), text.size());
+  ctx.pumpWidget(Screen(term.get(), /* isLandscape */ false, 0));
+
+  const auto cell = [&](int col) {
+    const rmlib::Point start{ term->marginLeft + col * CELL_WIDTH,
+                              term->marginTop };
+    return ctx.getFramebuffer().canvas.subCanvas(
+      { start, start + rmlib::Point{ CELL_WIDTH - 1, CELL_HEIGHT - 1 } });
+  };
+  CHECK_FALSE(cell(0).compare(cell(10)));
+  CHECK(cell(1).compare(cell(0)));
+  CHECK(cell(2).compare(cell(0)));
+  CHECK(cell(3).compare(cell(0)));
+
+  term_die(term.get());
+  close(fd);
 }
 
 TEST_CASE("inotify", "[yaft][ui]") {

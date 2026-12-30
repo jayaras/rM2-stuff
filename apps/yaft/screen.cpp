@@ -208,6 +208,11 @@ ScreenRenderObject::drawLine(rmlib::Canvas& canvas,
       }
     }
 
+    // Dithering breaks up the thin strokes of the glyphs, so draw text solid.
+    if (fgGray == Dither) {
+      fgGray = bgGray == White ? Black : White;
+    }
+
     for (int h = 0; h < CELL_HEIGHT; h++) {
       /* if UNDERLINE attribute on, swap bg/fg */
       if ((h == (CELL_HEIGHT - 1)) &&
