@@ -272,6 +272,22 @@ TEST_CASE("Screen taps", "[yaft][ui]") {
   close(fds[1]);
 }
 
+TEST_CASE("Mouse modes", "[yaft]") {
+  auto term = std::make_unique<terminal_t>();
+  REQUIRE(term_init(term.get(), 1872, 1872));
+  const auto send = [&](std::string_view s) {
+    parse(term.get(), reinterpret_cast<const uint8_t*>(s.data()), s.size());
+  };
+  for (const std::string mode : { "1000", "1002", "1003" }) {
+    CHECK((term->mode & ALL_MOUSE_MODES) == 0);
+    send("\x1b[?" + mode + "h");
+    CHECK((term->mode & ALL_MOUSE_MODES) != 0);
+    send("\x1b[?" + mode + "l");
+  }
+  CHECK((term->mode & ALL_MOUSE_MODES) == 0);
+  term_die(term.get());
+}
+
 TEST_CASE("Colored text is solid", "[yaft][ui]") {
   auto ctx = TestContext::make();
 
